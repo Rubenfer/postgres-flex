@@ -27,7 +27,11 @@ fly machines list --app <app-name>
 fly machines clone <machine-id> --region <target-region>
 ```
 
-## Staying up-to-date!
+## Maintaining this fork
+
+This fork builds standard PostgreSQL 15–18 images for existing unmanaged Fly Machines. See [the fork release and upgrade runbook](docs/fork-minor-upgrades.md) for building, testing, publishing and safely selecting an image. The fork workflow does not publish to Fly's Docker Hub namespace and does not deploy to Fly.
+
+## Staying up-to-date with upstream Fly images!
 This project is in active development so it's important to stay current with the latest changes and bug fixes.
 
 ```

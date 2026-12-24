@@ -1,4 +1,4 @@
-ARG PG_VERSION=15.19
+ARG PG_VERSION=15.20
 ARG PG_MAJOR_VERSION=15
 ARG VERSION=custom
 
@@ -19,7 +19,7 @@ RUN CGO_ENABLED=0 GOOS=linux go build -v -o /fly/bin/start ./cmd/start
 COPY ./bin/* /fly/bin/
 
 FROM wrouesnel/postgres_exporter:latest AS postgres_exporter
-FROM postgres:${PG_VERSION}
+FROM postgres:${PG_VERSION}-bookworm
 ENV PGDATA=/data/postgresql
 ENV PGPASSFILE=/data/.pgpass
 ENV AWS_SHARED_CREDENTIALS_FILE=/data/.aws/credentials
@@ -40,7 +40,7 @@ RUN apt-get update && apt-get install --no-install-recommends -y \
     && apt autoremove -y
 
 # Repmgr
-RUN curl -L https://launchpad.net/ubuntu/+archive/primary/+files/postgresql-${PG_MAJOR_VERSION}-repmgr_5.3.3-2_amd64.deb -o postgresql-${PG_MAJOR_VERSION}-repmgr_5.3.3-2_amd64.deb
+RUN curl -fL https://launchpad.net/ubuntu/+archive/primary/+files/postgresql-${PG_MAJOR_VERSION}-repmgr_5.3.3-2_amd64.deb -o postgresql-${PG_MAJOR_VERSION}-repmgr_5.3.3-2_amd64.deb
 
 RUN apt-get update && \
     apt-get install -y ./postgresql-${PG_MAJOR_VERSION}-repmgr_5.3.3-2_amd64.deb \
@@ -69,6 +69,10 @@ COPY --from=postgres_exporter /postgres_exporter /usr/local/bin/
 ADD /config/* /fly/
 RUN mkdir -p /run/haproxy/
 RUN usermod -d /data postgres
+
+# A build must never advertise a PostgreSQL version different from its binaries.
+RUN test "$(postgres --version | awk '{print $3}')" = "$PG_VERSION" && \
+    test "$(psql --version | awk '{print $3}')" = "$PG_VERSION"
 
 EXPOSE 5432
 

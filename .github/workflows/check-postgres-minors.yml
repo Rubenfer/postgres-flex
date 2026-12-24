@@ -1,0 +1,33 @@
+name: Check PostgreSQL minor releases
+
+on:
+  schedule:
+    - cron: '29 7 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.0
+        with:
+          persist-credentials: false
+      - name: Compare with stable upstream PostgreSQL release tags
+        run: |
+          set -euo pipefail
+          git ls-remote --tags --refs https://github.com/postgres/postgres.git 'refs/tags/REL_*' > "$RUNNER_TEMP/pg-tags"
+          status=0
+          for major in 15 16 17 18; do
+            current="$(sed -n 's/^ARG PG_VERSION=//p' "pg$major/Dockerfile")"
+            latest="$(awk -v m="$major" '$2 ~ ("^refs/tags/REL_" m "_[0-9]+$") {sub(/^.*_/, "", $2); print $2}' "$RUNNER_TEMP/pg-tags" | sort -n | tail -1)"
+            [[ "$current" =~ ^${major}\.[0-9]+$ && "$latest" =~ ^[0-9]+$ ]]
+            echo "PostgreSQL $major: configured $current; latest stable tag $major.$latest" | tee -a "$GITHUB_STEP_SUMMARY"
+            if [[ "$current" != "$major.$latest" ]]; then
+              echo "::error::Review pg$major/Dockerfile and upstream release notes before publishing."
+              status=1
+            fi
+          done
+          exit "$status"

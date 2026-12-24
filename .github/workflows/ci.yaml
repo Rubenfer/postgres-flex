@@ -1,172 +1,75 @@
-name: Release
+name: Build and publish fork images
 
 on:
-  push:
-    tags:
-      - 'v*'
   pull_request:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish tested images to GHCR (master only)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fork-images-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
-  release:
+  validate:
+    if: github.event_name == 'pull_request' || !inputs.publish
     runs-on: ubuntu-latest
-
+    strategy:
+      fail-fast: false
+      matrix:
+        major: [15, 16, 17, 18]
     steps:
-      - uses: docker/setup-qemu-action@v4.2.0
-      - uses: docker/setup-buildx-action@v4.2.0
-        with:
-          version: v0.9.1
-
-      - uses: docker/login-action@v4.4.0
-        if: github.event_name != 'pull_request'
-        with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
-
       - uses: actions/checkout@v7.0.0
-      - id: get-latest-tag
-        if: github.event_name != 'pull_request'
-        uses: "WyriHaximus/github-action-get-previous-tag@v2"
-
-      - name: Build and push Postgres 15
-        id: docker_build_15
-        uses: docker/build-push-action@v7.3.0
         with:
-          build-args: |
-            PG_VERSION=15.19
-            PG_MAJOR_VERSION=15
-            VERSION=${{ steps.get-latest-tag.outputs.tag || 'pr-build' }}
-          context: .
-          file: ./pg15/Dockerfile
-          push: ${{ github.event_name != 'pull_request' }}
-          tags: |
-            flyio/postgres-flex:15
-            flyio/postgres-flex:15.19
+          persist-credentials: false
+      - name: Build and smoke test
+        run: bash scripts/fork/build-image.sh ${{ matrix.major }} postgres-flex:ci
 
-      - name: Build and push Postgres 15 Timescale DB
-        id: docker_build_15_timescaledb
-        uses: docker/build-push-action@v7.3.0
+  publish:
+    if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/master' && github.repository == 'Rubenfer/postgres-flex'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        major: [15, 16, 17, 18]
+    env:
+      IMAGE: ghcr.io/rubenfer/postgres-flex
+      MAJOR: ${{ matrix.major }}
+      FORK_RELEASE: v0.0.0-fork.${{ github.run_id }}.${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@v7.0.0
         with:
-          build-args: |
-            PG_VERSION=15.19
-            PG_MAJOR_VERSION=15
-            VERSION=${{ steps.get-latest-tag.outputs.tag || 'pr-build' }}
-          context: .
-          file: ./pg15/Dockerfile-timescaledb
-          push: ${{ github.event_name != 'pull_request' }}
-          tags: |
-            flyio/postgres-flex-timescaledb:15
-            flyio/postgres-flex-timescaledb:15.19
-
-      - name: Build and push Postgres 16
-        id: docker_build_16
-        uses: docker/build-push-action@v7.3.0
-        with:
-          build-args: |
-            PG_VERSION=16.15
-            PG_MAJOR_VERSION=16
-            VERSION=${{ steps.get-latest-tag.outputs.tag || 'pr-build' }}
-          context: .
-          file: ./pg16/Dockerfile
-          push: ${{ github.event_name != 'pull_request' }}
-          tags: |
-            flyio/postgres-flex:16
-            flyio/postgres-flex:16.15
-
-      - name: Build and push Postgres 16 Timescale DB
-        id: docker_build_16_timescaledb
-        uses: docker/build-push-action@v7.3.0
-        with:
-          build-args: |
-            PG_VERSION=16.15
-            PG_MAJOR_VERSION=16
-            VERSION=${{ steps.get-latest-tag.outputs.tag || 'pr-build' }}
-          context: .
-          file: ./pg16/Dockerfile-timescaledb
-          push: ${{ github.event_name != 'pull_request' }}
-          tags: |
-            flyio/postgres-flex-timescaledb:16
-            flyio/postgres-flex-timescaledb:16.15
-
-      - name: Build and push Postgres 17
-        id: docker_build_17
-        uses: docker/build-push-action@v7.3.0
-        with:
-          build-args: |
-            PG_VERSION=17.11
-            PG_MAJOR_VERSION=17
-            VERSION=${{ steps.get-latest-tag.outputs.tag || 'pr-build' }}
-          context: .
-          file: ./pg17/Dockerfile
-          push: ${{ github.event_name != 'pull_request' }}
-          tags: |
-            flyio/postgres-flex:17
-            flyio/postgres-flex:17.11
-
-      - name: Build and push Postgres 17 Timescale DB
-        id: docker_build_17_timescaledb
-        uses: docker/build-push-action@v7.3.0
-        with:
-          build-args: |
-            PG_VERSION=17.11
-            PG_MAJOR_VERSION=17
-            VERSION=${{ steps.get-latest-tag.outputs.tag || 'pr-build' }}
-          context: .
-          file: ./pg17/Dockerfile-timescaledb
-          push: ${{ github.event_name != 'pull_request' }}
-          tags: |
-            flyio/postgres-flex-timescaledb:17
-            flyio/postgres-flex-timescaledb:17.11
-
-      - name: Build and push Postgres 18
-        id: docker_build_18
-        uses: docker/build-push-action@v7.3.0
-        with:
-          build-args: |
-            PG_VERSION=18.6
-            PG_MAJOR_VERSION=18
-            VERSION=${{ steps.get-latest-tag.outputs.tag }}
-          context: .
-          file: ./pg18/Dockerfile
-          push: ${{ github.event_name != 'pull_request' }}
-          tags: |
-            flyio/postgres-flex:18
-            flyio/postgres-flex:18.6
-
-      - name: Build and push Postgres 18 Timescale DB
-        id: docker_build_18_timescaledb
-        uses: docker/build-push-action@v7.3.0
-        with:
-          build-args: |
-            PG_VERSION=18.6
-            PG_MAJOR_VERSION=18
-            VERSION=${{ steps.get-latest-tag.outputs.tag }}
-          context: .
-          file: ./pg18/Dockerfile-timescaledb
-          push: ${{ github.event_name != 'pull_request' }}
-          tags: |
-            flyio/postgres-flex-timescaledb:18
-            flyio/postgres-flex-timescaledb:18.6
-
-      - name: Postgres 15 Image digest
-        run: echo ${{ steps.docker_build_15.outputs.digest }}
-
-      - name: Postgres 15 TimescaleDB Image digest
-        run: echo ${{ steps.docker_build_15_timescaledb.outputs.digest }}
-
-      - name: Postgres 16 Image digest
-        run: echo ${{ steps.docker_build_16.outputs.digest }}
-
-      - name: Postgres 16 TimescaleDB Image digest
-        run: echo ${{ steps.docker_build_16_timescaledb.outputs.digest }}
-
-      - name: Postgres 17 Image digest
-        run: echo ${{ steps.docker_build_17.outputs.digest }}
-
-      - name: Postgres 17 TimescaleDB Image digest
-        run: echo ${{ steps.docker_build_17_timescaledb.outputs.digest }}
-
-      - name: Postgres 18 Image digest
-        run: echo ${{ steps.docker_build_18.outputs.digest }}
-
-      - name: Postgres 18 TimescaleDB Image digest
-        run: echo ${{ steps.docker_build_18_timescaledb.outputs.digest }}
+          persist-credentials: false
+      - name: Build and smoke test
+        run: |
+          set -euo pipefail
+          version="$(sed -n 's/^ARG PG_VERSION=//p' "pg$MAJOR/Dockerfile")"
+          unique="$IMAGE:$version-${GITHUB_RUN_ID}.${GITHUB_RUN_ATTEMPT}"
+          bash scripts/fork/build-image.sh "$MAJOR" "$unique"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "UNIQUE_IMAGE=$unique" >> "$GITHUB_ENV"
+      - name: Publish tested image
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$UNIQUE_IMAGE"
+          docker tag "$UNIQUE_IMAGE" "$IMAGE:$VERSION"
+          docker push "$IMAGE:$VERSION"
+          {
+            echo "### PostgreSQL $VERSION"
+            echo "Version tag: $IMAGE:$VERSION"
+            echo "Unique build: $UNIQUE_IMAGE"
+            echo 'Deploy the digest rather than a mutable tag:'
+            docker inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$UNIQUE_IMAGE"
+          } >> "$GITHUB_STEP_SUMMARY"
