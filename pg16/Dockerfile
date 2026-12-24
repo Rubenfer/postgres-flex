@@ -1,4 +1,4 @@
-ARG PG_VERSION=16.15
+ARG PG_VERSION=16.16
 ARG PG_MAJOR_VERSION=16
 ARG VERSION=custom
 
@@ -68,7 +68,7 @@ RUN curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc | gpg --dearmo
         postgresql-contrib-${PG_MAJOR_VERSION}
 
 # Repmgr
-RUN curl -L http://launchpadlibrarian.net/722514158/postgresql-${PG_MAJOR_VERSION}-repmgr_${REPMGR_VERSION}_amd64.deb -o postgresql-${PG_MAJOR_VERSION}-repmgr_${REPMGR_VERSION}_amd64.deb && \
+RUN curl -fL https://launchpadlibrarian.net/722514158/postgresql-${PG_MAJOR_VERSION}-repmgr_${REPMGR_VERSION}_amd64.deb -o postgresql-${PG_MAJOR_VERSION}-repmgr_${REPMGR_VERSION}_amd64.deb && \
     apt-get install -y ./postgresql-${PG_MAJOR_VERSION}-repmgr_${REPMGR_VERSION}_amd64.deb \
     && rm ./postgresql-${PG_MAJOR_VERSION}-repmgr_${REPMGR_VERSION}_amd64.deb
 
@@ -94,6 +94,10 @@ RUN ln -s /usr/lib/postgresql/${PG_MAJOR_VERSION}/bin/pg_rewind /usr/bin/pg_rewi
 ADD /config/* /fly/
 RUN mkdir -p /run/haproxy/
 RUN usermod -d /data postgres
+
+# A build must never advertise a PostgreSQL version different from its binaries.
+RUN test "$(postgres --version | awk '{print $3}')" = "$PG_VERSION" && \
+    test "$(psql --version | awk '{print $3}')" = "$PG_VERSION"
 
 EXPOSE 5432
 

@@ -1,4 +1,4 @@
-ARG PG_VERSION=18.6
+ARG PG_VERSION=18.7
 ARG PG_MAJOR_VERSION=18
 ARG VERSION=custom
 
@@ -92,6 +92,10 @@ RUN ln -s /usr/lib/postgresql/${PG_MAJOR_VERSION}/bin/pg_rewind /usr/bin/pg_rewi
 ADD /config/* /fly/
 RUN mkdir -p /run/haproxy/
 RUN usermod -d /data postgres
+
+# A build must never advertise a PostgreSQL version different from its binaries.
+RUN test "$(postgres --version | awk '{print $3}')" = "$PG_VERSION" && \
+    test "$(psql --version | awk '{print $3}')" = "$PG_VERSION"
 
 EXPOSE 5432
 
