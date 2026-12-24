@@ -26,7 +26,8 @@ ARG PG_MAJOR_VERSION
 ARG PG_VERSION
 ARG POSTGIS_MAJOR=3
 ARG HAPROXY_VERSION=2.8
-ARG REPMGR_VERSION=5.5.0+debpgdg-3.pgdg24.04+1
+# Pin the upstream patch, not an ephemeral PGDG packaging revision.
+ARG REPMGR_VERSION=5.5.1
 
 ENV PGDATA=/data/postgresql
 ENV PGPASSFILE=/data/.pgpass
@@ -62,11 +63,18 @@ RUN apt-get update && apt-get install --no-install-recommends -y \
 # Install PostgreSQL
 RUN curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc | gpg --dearmor -o /usr/share/keyrings/postgresql-archive-keyring.gpg && \
     echo "deb [signed-by=/usr/share/keyrings/postgresql-archive-keyring.gpg] http://apt.postgresql.org/pub/repos/apt/ noble-pgdg main" > /etc/apt/sources.list.d/pgdg.list && \
-    apt-get update && apt-get install --no-install-recommends -y \
+    apt-get update && \
+    repmgr_package="postgresql-${PG_MAJOR_VERSION}-repmgr" && \
+    repmgr_candidate="$(LC_ALL=C apt-cache policy "$repmgr_package" | awk '/Candidate:/ {print $2}')" && \
+    case "$repmgr_candidate" in \
+        "$REPMGR_VERSION"-*.pgdg24.04+*) ;; \
+        *) echo "Unexpected repmgr candidate: $repmgr_candidate (expected $REPMGR_VERSION for Ubuntu 24.04)" >&2; exit 1 ;; \
+    esac && \
+    apt-get install --no-install-recommends -y \
         postgresql-${PG_MAJOR_VERSION} \
         postgresql-client-${PG_MAJOR_VERSION} \
         postgresql-contrib-${PG_MAJOR_VERSION} \
-        postgresql-${PG_MAJOR_VERSION}-repmgr=${REPMGR_VERSION}
+        "$repmgr_package=$repmgr_candidate"
 
 # PostGIS
 RUN apt-get update && apt-get install --no-install-recommends -y \

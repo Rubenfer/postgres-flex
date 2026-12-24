@@ -13,6 +13,7 @@ The inherited TimescaleDB Dockerfiles are not maintained or published by the for
 - After merge, manually run "Build and publish fork images" on master with publish=true. Each major's build must pass its own tests before pushing. If one fails, others may publish independently. The scope is deliberately limited to linux/amd64.
 - Images go to `ghcr.io/rubenfer/postgres-flex:<major>.<minor>` and to a unique run/attempt tag. GitHub Packages may initially be private even for a public repository: in the package settings configure public visibility if you want Fly to pull anonymously, or configure supported registry authentication. No Docker Hub or Fly credentials are required by the workflow.
 - Copy the digest from the workflow summary and deploy that immutable reference. The plain version tag is mutable if rebuilt. There is no `latest` or major-only tag to prevent unintended upgrades. Rebuilding is not bit-for-bit reproducible while dependencies and base image tags can change. In particular the existing repmgr package pins and HAProxy sources may need maintenance if they are no longer available.
+- PostgreSQL 17/18 require repmgr 5.5.1: the previous PGDG build of 5.5.0 disappeared from the active APT repository. The Dockerfiles select the current Ubuntu 24.04 PGDG packaging revision of that explicitly reviewed upstream version and reject other upstream versions. Check repmgr release notes and the extension version on existing nodes before deploying; PG15/16 repmgr dependencies are unchanged.
 
 ## Initial target versions
 
