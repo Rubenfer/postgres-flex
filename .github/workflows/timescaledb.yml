@@ -1,0 +1,80 @@
+name: Build and publish TimescaleDB images
+
+on:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish tested TimescaleDB images to GHCR (master only)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fork-timescaledb-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    if: github.event_name == 'pull_request' || !inputs.publish
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        major: [15, 16, 17, 18]
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build and smoke test TimescaleDB
+        run: bash scripts/fork/build-timescaledb-image.sh ${{ matrix.major }} postgres-flex-timescaledb:ci
+
+  publish:
+    if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/master' && github.repository == 'Rubenfer/postgres-flex'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        major: [15, 16, 17, 18]
+    env:
+      IMAGE: ghcr.io/rubenfer/postgres-flex-timescaledb
+      MAJOR: ${{ matrix.major }}
+      FORK_RELEASE: v0.0.0-fork.${{ github.run_id }}.${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build and smoke test TimescaleDB
+        run: |
+          set -euo pipefail
+          version="$(sed -n 's/^ARG PG_VERSION=//p' "pg$MAJOR/Dockerfile-timescaledb")"
+          timescale="$(sed -n 's/^ARG TIMESCALEDB_VERSION=//p' "pg$MAJOR/Dockerfile-timescaledb")"
+          unique="$IMAGE:$version-ts$timescale-${GITHUB_RUN_ID}.${GITHUB_RUN_ATTEMPT}"
+          bash scripts/fork/build-timescaledb-image.sh "$MAJOR" "$unique"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "TIMESCALE_VERSION=$timescale" >> "$GITHUB_ENV"
+          echo "UNIQUE_IMAGE=$unique" >> "$GITHUB_ENV"
+      - name: Publish tested TimescaleDB image
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$UNIQUE_IMAGE"
+          docker tag "$UNIQUE_IMAGE" "$IMAGE:$VERSION-ts$TIMESCALE_VERSION"
+          docker push "$IMAGE:$VERSION-ts$TIMESCALE_VERSION"
+          docker tag "$UNIQUE_IMAGE" "$IMAGE:$VERSION"
+          docker push "$IMAGE:$VERSION"
+          {
+            echo "### PostgreSQL $VERSION / TimescaleDB $TIMESCALE_VERSION"
+            echo "Version tag: $IMAGE:$VERSION"
+            echo "Combined version tag: $IMAGE:$VERSION-ts$TIMESCALE_VERSION"
+            echo "Unique build: $UNIQUE_IMAGE"
+            echo 'Deploy the digest rather than a mutable tag:'
+            docker inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$UNIQUE_IMAGE"
+          } >> "$GITHUB_STEP_SUMMARY"

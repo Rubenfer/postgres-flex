@@ -44,11 +44,9 @@ fly image update --app <app-name>
 ```
 
 ## TimescaleDB support
-We currently maintain a separate TimescaleDB-enabled image that you can specify at provision time.
 
-```
-fly pg create  --image-ref flyio/postgres-flex-timescaledb:15
-```
+The fork maintains separate Ubuntu 24.04 TimescaleDB images for PostgreSQL 15–18.
+See the [TimescaleDB build and upgrade runbook](docs/fork-timescaledb.md) for the compatibility matrix, publishing workflow and upgrade precautions for existing clusters. Standard images remain unchanged and do not bundle TimescaleDB.
 
 ## Having trouble?
 Create an issue or ask a question here: https://community.fly.io/
