@@ -2,7 +2,7 @@
 
 Scope: standard `postgres-flex` (repmgr), Linux/amd64, PostgreSQL 15, 16, 17 and 18.
 Do not use these images for TimescaleDB, a different major version, a different architecture, or a differently managed cluster.
-The inherited TimescaleDB Dockerfiles are not maintained or published by the fork workflow.
+TimescaleDB is maintained and published independently; see [the TimescaleDB runbook](fork-timescaledb.md).
 
 ## Build and publish
 
@@ -15,7 +15,7 @@ The inherited TimescaleDB Dockerfiles are not maintained or published by the for
 - Copy the digest from the workflow summary and deploy that immutable reference. The plain version tag is mutable if rebuilt. There is no `latest` or major-only tag to prevent unintended upgrades. Rebuilding is not bit-for-bit reproducible while dependencies and base image tags can change. In particular the existing repmgr package pins and HAProxy sources may need maintenance if they are no longer available.
 - All four standard images use repmgr 5.5.1 from the signed PGDG repository (Debian 12 for PG15, Ubuntu 24.04 for PG16–18). The active repositories did not yet provide upstream 5.5.2 on 2026-12-24. Review and update this pin when compatible packages are available; in particular, review upstream security fixes. Before using a new image on an existing cluster, inspect installed versus available repmgr and PostGIS extension versions and follow their documented upgrade procedures (do not automatically alter extensions during startup). Mixed repmgr versions and extension upgrades require a topology-specific plan.
 - HAProxy uses the current packaged 3.2 branch for Debian 12 and 3.3 for Ubuntu 24.04; newer upstream branches had no packages in these repositories on 2026-12-24. Barman and PostGIS are selected from PGDG at build time, rather than frozen to a distribution release's original versions.
-- Standard images use the maintained Prometheus community postgres_exporter v0.21.1. The native database collector replaces the old custom size query; the smoke test verifies the metric. Check your actual dashboards/alerts for any other changed metric names and labels before rolling out. This exporter still supports auto-discovery; future versions may require migrating deprecated options. Legacy TimescaleDB Dockerfiles remain out of scope.
+- Standard images use the maintained Prometheus community postgres_exporter v0.21.1. The native database collector replaces the old custom size query; the smoke test verifies the metric. Check your actual dashboards/alerts for any other changed metric names and labels before rolling out. This exporter still supports auto-discovery; future versions may require migrating deprecated options. TimescaleDB has its own build and smoke-test workflow.
 
 
 ## Initial target versions
