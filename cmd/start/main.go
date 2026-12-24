@@ -110,14 +110,23 @@ func main() {
 	)
 
 	exporterEnv := map[string]string{
-		"DATA_SOURCE_URI":                     fmt.Sprintf("[%s]:%d/postgres?sslmode=disable", node.PrivateIP, node.Port),
-		"DATA_SOURCE_USER":                    node.SUCredentials.Username,
-		"DATA_SOURCE_PASS":                    node.SUCredentials.Password,
-		"PG_EXPORTER_EXCLUDE_DATABASE":        "template0,template1",
-		"PG_EXPORTER_AUTO_DISCOVER_DATABASES": "true",
-		"PG_EXPORTER_EXTEND_QUERY_PATH":       "/fly/queries.yaml",
+		"DATA_SOURCE_URI":  fmt.Sprintf("[%s]:%d/postgres?sslmode=disable", node.PrivateIP, node.Port),
+		"DATA_SOURCE_USER": node.SUCredentials.Username,
+		"DATA_SOURCE_PASS": node.SUCredentials.Password,
 	}
-	svisor.AddProcess("exporter", "postgres_exporter --log.level=warn ",
+	exporterCommand := "postgres_exporter --log.level=warn"
+	if os.Getenv("FLY_POSTGRES_EXPORTER_BUILTIN_DATABASE") == "1" {
+		// Modern exporters expose pg_database_size_bytes natively.
+		// Loading queries.yaml as well would register the same metric twice.
+		exporterCommand += " --auto-discover-databases --exclude-databases=template0,template1"
+	} else {
+		// Preserve the configuration for inherited legacy image builds.
+		exporterEnv["PG_EXPORTER_EXCLUDE_DATABASE"] = "template0,template1"
+		exporterEnv["PG_EXPORTER_AUTO_DISCOVER_DATABASES"] = "true"
+		exporterEnv["PG_EXPORTER_EXTEND_QUERY_PATH"] = "/fly/queries.yaml"
+	}
+
+	svisor.AddProcess("exporter", exporterCommand,
 		supervisor.WithEnv(exporterEnv),
 		supervisor.WithRestart(0, 1*time.Second),
 	)

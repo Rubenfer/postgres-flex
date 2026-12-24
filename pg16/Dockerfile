@@ -2,7 +2,7 @@ ARG PG_VERSION=16.16
 ARG PG_MAJOR_VERSION=16
 ARG VERSION=custom
 
-FROM golang:1.26 AS builder
+FROM golang:1.27.5 AS builder
 
 WORKDIR /go/src/github.com/fly-apps/fly-postgres
 COPY . .
@@ -25,9 +25,10 @@ ARG VERSION
 ARG PG_MAJOR_VERSION
 ARG PG_VERSION
 ARG POSTGIS_MAJOR=3
-ARG HAPROXY_VERSION=2.8
-ARG REPMGR_VERSION=5.4.1-1build2
+ARG HAPROXY_VERSION=3.3
+ARG REPMGR_VERSION=5.5.1
 
+ENV FLY_POSTGRES_EXPORTER_BUILTIN_DATABASE=1
 ENV PGDATA=/data/postgresql
 ENV PGPASSFILE=/data/.pgpass
 ENV AWS_SHARED_CREDENTIALS_FILE=/data/.aws/credentials
@@ -55,22 +56,26 @@ RUN set -eux; \
 ENV LANG en_US.utf8
 
 RUN apt-get update && apt-get install --no-install-recommends -y \
-    ca-certificates iproute2 curl bash dnsutils vim socat procps ssh gnupg rsync barman-cli barman barman-cli-cloud python3-setuptools cron gosu \
+    ca-certificates iproute2 curl bash dnsutils vim socat procps ssh gnupg rsync python3-setuptools cron gosu \
     && apt autoremove -y && apt clean && \
     rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
 
 # Install PostgreSQL
 RUN curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc | gpg --dearmor -o /usr/share/keyrings/postgresql-archive-keyring.gpg && \
-    echo "deb [signed-by=/usr/share/keyrings/postgresql-archive-keyring.gpg] http://apt.postgresql.org/pub/repos/apt/ noble-pgdg main" > /etc/apt/sources.list.d/pgdg.list && \
-    apt-get update && apt-get install --no-install-recommends -y \
+    echo "deb [signed-by=/usr/share/keyrings/postgresql-archive-keyring.gpg] https://apt.postgresql.org/pub/repos/apt/ noble-pgdg main" > /etc/apt/sources.list.d/pgdg.list && \
+    apt-get update && \
+    repmgr_package="postgresql-${PG_MAJOR_VERSION}-repmgr" && \
+    repmgr_candidate="$(LC_ALL=C apt-cache policy "$repmgr_package" | awk '/Candidate:/ {print $2}')" && \
+    case "$repmgr_candidate" in \
+        "$REPMGR_VERSION"-*.pgdg24.04+*) ;; \
+        *) echo "Unexpected repmgr candidate: $repmgr_candidate (expected $REPMGR_VERSION for Ubuntu 24.04)" >&2; exit 1 ;; \
+    esac && \
+    apt-get install --no-install-recommends -y \
         postgresql-${PG_MAJOR_VERSION} \
         postgresql-client-${PG_MAJOR_VERSION} \
-        postgresql-contrib-${PG_MAJOR_VERSION}
-
-# Repmgr
-RUN curl -fL https://launchpadlibrarian.net/722514158/postgresql-${PG_MAJOR_VERSION}-repmgr_${REPMGR_VERSION}_amd64.deb -o postgresql-${PG_MAJOR_VERSION}-repmgr_${REPMGR_VERSION}_amd64.deb && \
-    apt-get install -y ./postgresql-${PG_MAJOR_VERSION}-repmgr_${REPMGR_VERSION}_amd64.deb \
-    && rm ./postgresql-${PG_MAJOR_VERSION}-repmgr_${REPMGR_VERSION}_amd64.deb
+        postgresql-contrib-${PG_MAJOR_VERSION} \
+        "$repmgr_package=$repmgr_candidate" \
+        barman-cli barman barman-cli-cloud
 
 # PostGIS
 RUN apt-get update && apt-get install --no-install-recommends -y \
@@ -78,7 +83,9 @@ RUN apt-get update && apt-get install --no-install-recommends -y \
     postgresql-${PG_MAJOR_VERSION}-postgis-$POSTGIS_MAJOR-scripts
 
 # Haproxy
-RUN apt-get update && apt-get install --no-install-recommends -y \
+RUN apt-get update && apt-get install --no-install-recommends -y software-properties-common && \
+    add-apt-repository -y ppa:vbernat/haproxy-${HAPROXY_VERSION} && \
+    apt-get update && apt-get install --no-install-recommends -y \
     haproxy=$HAPROXY_VERSION.\* \
     && apt autoremove -y && apt clean
 
@@ -86,7 +93,7 @@ RUN apt-get update && apt-get install --no-install-recommends -y \
 COPY --from=builder /fly/bin/* /usr/local/bin
 
 # Copy Postgres exporter
-COPY --from=wrouesnel/postgres_exporter:latest /postgres_exporter /usr/local/bin/
+COPY --from=quay.io/prometheuscommunity/postgres-exporter:v0.21.1 /bin/postgres_exporter /usr/local/bin/
 
 # Move pg_rewind into path.
 RUN ln -s /usr/lib/postgresql/${PG_MAJOR_VERSION}/bin/pg_rewind /usr/bin/pg_rewind

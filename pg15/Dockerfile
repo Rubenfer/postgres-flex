@@ -2,7 +2,7 @@ ARG PG_VERSION=15.20
 ARG PG_MAJOR_VERSION=15
 ARG VERSION=custom
 
-FROM golang:1.26
+FROM golang:1.27.5
 
 WORKDIR /go/src/github.com/fly-apps/fly-postgres
 COPY . .
@@ -18,8 +18,9 @@ RUN CGO_ENABLED=0 GOOS=linux go build -v -o /fly/bin/start ./cmd/start
 
 COPY ./bin/* /fly/bin/
 
-FROM wrouesnel/postgres_exporter:latest AS postgres_exporter
+FROM quay.io/prometheuscommunity/postgres-exporter:v0.21.1 AS postgres_exporter
 FROM postgres:${PG_VERSION}-bookworm
+ENV FLY_POSTGRES_EXPORTER_BUILTIN_DATABASE=1
 ENV PGDATA=/data/postgresql
 ENV PGPASSFILE=/data/.pgpass
 ENV AWS_SHARED_CREDENTIALS_FILE=/data/.aws/credentials
@@ -28,7 +29,8 @@ ARG VERSION
 ARG PG_MAJOR_VERSION
 ARG PG_VERSION
 ARG POSTGIS_MAJOR=3
-ARG HAPROXY_VERSION=2.8
+ARG HAPROXY_VERSION=3.2
+ARG REPMGR_VERSION=5.5.1
 
 LABEL fly.app_role=postgres_cluster
 LABEL fly.version=${VERSION}
@@ -39,12 +41,15 @@ RUN apt-get update && apt-get install --no-install-recommends -y \
     ca-certificates iproute2 curl bash dnsutils vim socat procps ssh gnupg rsync barman-cli barman barman-cli-cloud cron \
     && apt autoremove -y
 
-# Repmgr
-RUN curl -fL https://launchpad.net/ubuntu/+archive/primary/+files/postgresql-${PG_MAJOR_VERSION}-repmgr_5.3.3-2_amd64.deb -o postgresql-${PG_MAJOR_VERSION}-repmgr_5.3.3-2_amd64.deb
-
+# Repmgr from the signed PGDG repository already configured by the base image.
 RUN apt-get update && \
-    apt-get install -y ./postgresql-${PG_MAJOR_VERSION}-repmgr_5.3.3-2_amd64.deb \
-    && rm ./postgresql-${PG_MAJOR_VERSION}-repmgr_5.3.3-2_amd64.deb
+    repmgr_package="postgresql-${PG_MAJOR_VERSION}-repmgr" && \
+    repmgr_candidate="$(LC_ALL=C apt-cache policy "$repmgr_package" | awk '/Candidate:/ {print $2}')" && \
+    case "$repmgr_candidate" in \
+        "$REPMGR_VERSION"-*.pgdg12+*) ;; \
+        *) echo "Unexpected repmgr candidate: $repmgr_candidate (expected $REPMGR_VERSION for Debian 12)" >&2; exit 1 ;; \
+    esac && \
+    apt-get install --no-install-recommends -y "$repmgr_package=$repmgr_candidate"
 
 # PostGIS
 RUN apt-get update && apt-get install --no-install-recommends -y \
@@ -56,7 +61,7 @@ RUN curl https://haproxy.debian.net/bernat.debian.org.gpg \
     | gpg --dearmor > /usr/share/keyrings/haproxy.debian.net.gpg
 
 RUN echo deb "[signed-by=/usr/share/keyrings/haproxy.debian.net.gpg]" \
-    http://haproxy.debian.net bookworm-backports-${HAPROXY_VERSION} main \
+    https://haproxy.debian.net bookworm-backports-${HAPROXY_VERSION} main \
     > /etc/apt/sources.list.d/haproxy.list
 
 RUN apt-get update && apt-get install --no-install-recommends -y \
@@ -64,7 +69,7 @@ RUN apt-get update && apt-get install --no-install-recommends -y \
     && apt autoremove -y
 
 COPY --from=0 /fly/bin/* /usr/local/bin
-COPY --from=postgres_exporter /postgres_exporter /usr/local/bin/
+COPY --from=postgres_exporter /bin/postgres_exporter /usr/local/bin/
 
 ADD /config/* /fly/
 RUN mkdir -p /run/haproxy/
