@@ -17,6 +17,11 @@ linters:
     - errchkjson
     - unparam
   settings:
+    govet:
+      # Go 1.27 inline analyzer cannot handle inferred generic type parameters.
+      # Keep the remaining vet analyzers enabled.
+      disable:
+        - inline
     nlreturn:
       block-size: 3
 

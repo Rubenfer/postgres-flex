@@ -6,8 +6,8 @@ import (
 	"log"
 	"net/http"
 
-	"github.com/jackc/pgconn"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 func renderJSON(w http.ResponseWriter, data any, status int) {
